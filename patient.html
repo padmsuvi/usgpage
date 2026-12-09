@@ -23,7 +23,9 @@ const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;"
 const fd=ms=>{const d=new Date(ms);return String(d.getDate()).padStart(2,"0")+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+d.getFullYear()};
 async function api(b){
   const r=await fetch(SCRIPT_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(b),credentials:"omit",redirect:"follow"});
-  return JSON.parse(await r.text());
+  const t=await r.text();
+  try{return JSON.parse(t)}catch(e){
+    throw new Error("The Google script returned a web page instead of data (HTTP "+r.status+"): "+t.replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim().slice(0,90)+" - the script deployment must be: Execute as Me, Access Anyone, using its latest version")}
 }
 function blobUrl(b64,mime){const bin=atob(b64),a=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);return URL.createObjectURL(new Blob([a],{type:mime}))}
 function save(name,url){const a=document.createElement("a");a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove()}
@@ -31,7 +33,8 @@ let I=null,S=null;
 async function boot(){
   const t=(new URLSearchParams(location.search).get("t")||"").replace(/[^a-f0-9]/g,"");
   const a=$("app");
-  try{I=await api({action:"info",token:t})}catch(e){a.innerHTML='<div class="box bad"><b>Could not reach the server.</b><br>Please check your internet connection and open the link again.</div>';return}
+  try{I=await api({action:"info",token:t})}catch(e){a.innerHTML='<div class="box bad"><b>Could not reach the server.</b><br>Please check your internet connection and open the link again.<div class="s" style="margin-top:10px;word-break:break-all">Technical detail for the clinic: '+esc(e.message||e)+'<br>Script: '+esc(SCRIPT_URL.slice(0,60))+'…'+esc(SCRIPT_URL.slice(-12))+'</div></div>';return}
+  if(I&&I.ok===false){a.innerHTML='<div class="box bad"><b>The clinic server refused the request.</b><div class="s">'+esc(I.error||"")+(I.error==="unauthorised"?" - the Google script is an OLD version: open Apps Script > Deploy > Manage deployments > pencil > New version > Deploy":"")+'</div></div>';return}
   if(!I.valid){a.innerHTML='<div class="box bad"><b>This link is invalid, has expired, or the images are still being uploaded.</b><br>If the report was issued just now, please try again in a few minutes. Images are deleted automatically after one month. Please contact '+esc(I.clinic||"the clinic")+(I.phone?" ("+esc(I.phone)+")":"")+" if you need them again.</div>";return}
   a.innerHTML='<div class="box warn"><b>&#9888; PRIVACY NOTICE - PLEASE READ</b><ul>'
    +'<li>These images are the <b>confidential medical record of the patient named in the report</b> ('+esc(I.masked)+').</li>'
